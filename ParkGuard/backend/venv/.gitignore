@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Local database and snapshots
+*.db
+*.sqlite3
+backend/evidence/
+
+# Local IDE files
+.vscode/
+.idea/
+
+# Vercel
+.vercel/
+
+# Operating system
+.DS_Store
+Thumbs.db

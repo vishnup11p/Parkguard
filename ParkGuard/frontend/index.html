@@ -1,0 +1,1684 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ParkGuard | Smart Parking Management</title>
+
+<style>
+:root {
+    --bg: #0b1120;
+    --panel: #111b2e;
+    --panel2: #17243a;
+    --text: #e7edf7;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --red: #ef4444;
+    --orange: #f59e0b;
+    --border: #26364d;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+}
+
+button, input, select, textarea {
+    font: inherit;
+}
+
+button {
+    border: 0;
+    border-radius: 7px;
+    padding: 10px 15px;
+    background: var(--accent);
+    color: #07111e;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover { opacity: .88; }
+
+button.secondary {
+    background: #334155;
+    color: white;
+}
+
+button.danger {
+    background: var(--red);
+    color: white;
+}
+
+button.success {
+    background: var(--green);
+    color: #052e16;
+}
+
+input, select, textarea {
+    width: 100%;
+    padding: 11px;
+    margin: 6px 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #0b1527;
+    color: white;
+}
+
+label {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.login-screen {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.login-card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 30px;
+}
+
+.brand {
+    color: var(--accent);
+    font-size: 27px;
+    font-weight: 800;
+    margin-bottom: 8px;
+}
+
+.muted { color: var(--muted); }
+
+.tabs {
+    display: flex;
+    gap: 8px;
+    margin: 20px 0;
+}
+
+.tabs button {
+    flex: 1;
+    background: var(--panel2);
+    color: var(--muted);
+}
+
+.tabs button.active {
+    background: var(--accent);
+    color: #07111e;
+}
+
+.error {
+    color: #fca5a5;
+    font-size: 13px;
+    margin-top: 10px;
+}
+
+.app {
+    display: none;
+    min-height: 100vh;
+}
+
+.sidebar {
+    width: 245px;
+    background: #0e192b;
+    border-right: 1px solid var(--border);
+    position: fixed;
+    inset: 0 auto 0 0;
+    padding: 22px 15px;
+    overflow-y: auto;
+}
+
+.sidebar .brand {
+    padding: 0 10px 25px;
+    font-size: 23px;
+}
+
+.nav-button {
+    width: 100%;
+    display: block;
+    text-align: left;
+    background: transparent;
+    color: var(--muted);
+    margin: 4px 0;
+    font-weight: normal;
+}
+
+.nav-button.active, .nav-button:hover {
+    background: var(--panel2);
+    color: var(--accent);
+}
+
+.main {
+    margin-left: 245px;
+    padding: 25px;
+}
+
+.topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.topbar h1 { margin: 0; font-size: 24px; }
+
+.page { display: none; }
+.page.active { display: block; }
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 15px;
+    margin: 20px 0;
+}
+
+.card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    margin-bottom: 15px;
+}
+
+.metric {
+    font-size: 30px;
+    font-weight: 800;
+    margin-top: 10px;
+}
+
+.card-title {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.table-wrap {
+    overflow-x: auto;
+    background: var(--panel);
+    border-radius: 10px;
+    border: 1px solid var(--border);
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 650px;
+}
+
+th, td {
+    text-align: left;
+    padding: 13px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+}
+
+th { color: var(--muted); }
+
+.status {
+    display: inline-block;
+    border-radius: 20px;
+    padding: 5px 9px;
+    background: #334155;
+    font-size: 11px;
+}
+
+.status.PAID, .status.VERIFIED { color: #86efac; }
+.status.PENDING { color: #fcd34d; }
+.status.REJECTED, .status.DENIED { color: #fca5a5; }
+.status.APPROVED { color: #7dd3fc; }
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+}
+
+.camera-frame {
+    width: 100%;
+    min-height: 220px;
+    max-height: 600px;
+    object-fit: contain;
+    background: #050a12;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.camera-placeholder {
+    min-height: 300px;
+    background: #050a12;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    text-align: center;
+}
+
+.camera-toolbar {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 15px 0;
+}
+
+.snapshot {
+    width: 100%;
+    max-width: 260px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+}
+
+.snapshot-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 15px;
+}
+
+.hidden { display: none !important; }
+
+@media(max-width: 760px) {
+    .sidebar {
+        position: relative;
+        width: 100%;
+        height: auto;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+    }
+    .main { margin-left: 0; padding: 15px; }
+    .sidebar nav { display: grid; grid-template-columns: 1fr 1fr; }
+    .topbar { align-items: flex-start; }
+}
+</style>
+</head>
+
+<body>
+
+<!-- =====================================================
+     LOGIN
+====================================================== -->
+
+<section class="login-screen" id="loginScreen">
+    <div class="login-card">
+
+        <div class="brand">PARKGUARD</div>
+        <div class="muted">Smart Parking Management System</div>
+
+        <div class="tabs">
+            <button id="adminTab" class="active" onclick="setLoginMode('admin')">Admin</button>
+            <button id="ownerTab" onclick="setLoginMode('owner')">Vehicle Owner</button>
+        </div>
+
+        <form id="loginForm">
+            <label>Username / Vehicle Number</label>
+            <input id="loginUsername" required placeholder="Enter username">
+
+            <label>Password</label>
+            <input id="loginPassword" type="password" required placeholder="Enter password">
+
+            <button type="submit" style="width:100%">Login</button>
+        </form>
+
+        <div id="registerBox" class="hidden">
+            <hr style="border-color:var(--border);margin:20px 0">
+            <h3>Create Vehicle Owner Account</h3>
+
+            <form id="registerForm">
+                <label>Vehicle Registration Number</label>
+                <input id="regPlate" required>
+
+                <label>Registered Mobile Number</label>
+                <input id="regMobile" required>
+
+                <label>Create Password (minimum 8 characters)</label>
+                <input id="regPassword" type="password" minlength="8" required>
+
+                <button type="submit" style="width:100%">Register</button>
+            </form>
+        </div>
+
+        <p id="loginError" class="error"></p>
+
+        <p class="muted" style="font-size:12px">
+            Vehicle owners must have a vehicle registered by the administrator before creating an account.
+        </p>
+
+    </div>
+</section>
+
+
+<!-- =====================================================
+     APPLICATION
+====================================================== -->
+
+<div class="app" id="app">
+
+    <aside class="sidebar">
+
+        <div class="brand">PARKGUARD</div>
+
+        <nav id="adminNav">
+            <button class="nav-button active" onclick="showPage('dashboard',this)">Dashboard</button>
+            <button class="nav-button" onclick="showPage('surveillance',this)">Live Surveillance</button>
+            <button class="nav-button" onclick="showPage('vehicles',this)">Vehicles</button>
+            <button class="nav-button" onclick="showPage('zones',this)">Parking Zones</button>
+            <button class="nav-button" onclick="showPage('gate',this)">Gate Events</button>
+            <button class="nav-button" onclick="showPage('violations',this)">Violations</button>
+            <button class="nav-button" onclick="showPage('fines',this)">Fines</button>
+            <button class="nav-button" onclick="showPage('payments',this)">Payments</button>
+        </nav>
+
+        <nav id="ownerNav" class="hidden">
+            <button class="nav-button active" onclick="showPage('ownerDashboard',this)">My Dashboard</button>
+            <button class="nav-button" onclick="showPage('ownerFines',this)">My Fines</button>
+            <button class="nav-button" onclick="showPage('ownerPayments',this)">My Payments</button>
+            <button class="nav-button" onclick="showPage('ownerSnapshots',this)">My Snapshots</button>
+            <button class="nav-button" onclick="showPage('ownerAlerts',this)">My Alerts</button>
+        </nav>
+
+        <button class="nav-button" style="margin-top:25px" onclick="logout()">Logout</button>
+
+    </aside>
+
+    <main class="main">
+
+        <header class="topbar">
+            <div>
+                <h1 id="pageTitle">Dashboard</h1>
+                <div class="muted" id="userLabel"></div>
+            </div>
+            <div id="roleBadge" class="status">ADMIN</div>
+        </header>
+
+
+        <!-- ADMIN DASHBOARD -->
+
+        <section class="page active" id="dashboard">
+            <h2>Overview</h2>
+
+            <div class="grid">
+                <div class="card">
+                    <div class="card-title">Registered Vehicles</div>
+                    <div class="metric" id="mVehicles">0</div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">Total Violations</div>
+                    <div class="metric" id="mViolations">0</div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">Pending Reviews</div>
+                    <div class="metric" id="mPending">0</div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">Unpaid Fines</div>
+                    <div class="metric" id="mUnpaid">0</div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">Payments to Verify</div>
+                    <div class="metric" id="mPayments">0</div>
+                </div>
+            </div>
+        </section>
+
+
+        <!-- LIVE SURVEILLANCE -->
+
+        <section class="page" id="surveillance">
+
+            <h2>No-Parking Zone Camera</h2>
+
+            <div class="card">
+
+                <div class="camera-toolbar">
+                    <span id="cameraStatus" class="status">Checking camera...</span>
+
+                    <button onclick="startCamera()">Connect / Refresh</button>
+
+                    <button class="secondary" onclick="stopCamera()">Stop Stream</button>
+
+                    <button class="success" onclick="captureSnapshot()">Capture Snapshot</button>
+                </div>
+
+                <div id="cameraPlaceholder" class="camera-placeholder">
+                    Camera stream is not active.<br>
+                    Click Connect / Refresh.
+                </div>
+
+                <img id="cameraStream" class="camera-frame hidden" alt="ESP32-CAM Live Stream">
+
+                <p class="muted">
+                    ESP32-CAM surveillance camera. The camera must be reachable from the browser's network.
+                </p>
+
+            </div>
+
+            <div class="card">
+                <h3>Latest Snapshot</h3>
+                <div id="latestSnapshot" class="muted">No snapshot captured yet.</div>
+            </div>
+
+            <div class="card">
+                <h3>Camera Information</h3>
+                <p>Device: ESP32-CAM</p>
+                <p>Purpose: No-parking surveillance</p>
+                <p id="cameraAddress">Camera URL: Not configured</p>
+                <p class="muted">
+                    Snapshots captured here are displayed in this browser session.
+                    They are not yet permanently archived in the database.
+                </p>
+            </div>
+
+        </section>
+
+
+        <!-- VEHICLES -->
+
+        <section class="page" id="vehicles">
+
+            <h2>Vehicle Management</h2>
+
+            <div class="card">
+                <h3>Register Vehicle</h3>
+
+                <form id="vehicleForm" class="form-grid">
+                    <div>
+                        <label>Registration Number</label>
+                        <input id="vPlate" required>
+                    </div>
+
+                    <div>
+                        <label>Owner Name</label>
+                        <input id="vOwner" required>
+                    </div>
+
+                    <div>
+                        <label>Mobile Number</label>
+                        <input id="vMobile" required>
+                    </div>
+
+                    <div>
+                        <label>Vehicle Type</label>
+                        <select id="vType">
+                            <option>Car</option>
+                            <option>Bike</option>
+                            <option>Other</option>
+                        </select>
+                    </div>
+
+                    <div style="align-self:end">
+                        <button type="submit">Register Vehicle</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Plate</th>
+                            <th>Owner</th>
+                            <th>Mobile</th>
+                            <th>Type</th>
+                            <th>Permission</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="vehiclesTable"></tbody>
+                </table>
+            </div>
+
+        </section>
+
+
+        <!-- ZONES -->
+
+        <section class="page" id="zones">
+
+            <h2>Parking Zones</h2>
+
+            <div class="card">
+                <form id="zoneForm">
+                    <label>Zone Name</label>
+                    <input id="zoneName" required>
+
+                    <label>Zone Type</label>
+                    <select id="zoneType">
+                        <option value="NO_PARKING">No Parking</option>
+                        <option value="GENERAL">General Parking</option>
+                    </select>
+
+                    <label>Description</label>
+                    <input id="zoneDescription">
+
+                    <button type="submit">Add Zone</button>
+                </form>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Name</th><th>Type</th><th>Description</th><th>Action</th></tr>
+                    </thead>
+                    <tbody id="zonesTable"></tbody>
+                </table>
+            </div>
+
+        </section>
+
+
+        <!-- GATE EVENTS -->
+
+        <section class="page" id="gate">
+            <h2>Gate Events</h2>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Plate</th><th>Event</th><th>Result</th><th>Date</th></tr>
+                    </thead>
+                    <tbody id="gateTable"></tbody>
+                </table>
+            </div>
+        </section>
+
+
+        <!-- VIOLATIONS -->
+
+        <section class="page" id="violations">
+
+            <h2>Violation Management</h2>
+
+            <div class="card">
+                <h3>Manual Violation Entry</h3>
+
+                <form id="violationForm">
+                    <label>Vehicle Number</label>
+                    <input id="violationPlate" required>
+
+                    <label>Zone</label>
+                    <input id="violationZone" value="ZONE-NP-01">
+
+                    <label>Evidence URL (optional)</label>
+                    <input id="violationEvidence">
+
+                    <label>Description</label>
+                    <input id="violationDescription" value="Vehicle reported in restricted parking area">
+
+                    <label>Fine Amount (₹)</label>
+                    <input id="violationAmount" type="number" min="1" value="500">
+
+                    <button type="submit">Create Violation</button>
+                </form>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th><th>Plate</th><th>Zone</th><th>Evidence</th>
+                            <th>Amount</th><th>Status</th><th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="violationsTable"></tbody>
+                </table>
+            </div>
+
+        </section>
+
+
+        <!-- FINES -->
+
+        <section class="page" id="fines">
+            <h2>Fine Management</h2>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Plate</th><th>Amount</th><th>Status</th><th>Date</th></tr>
+                    </thead>
+                    <tbody id="finesTable"></tbody>
+                </table>
+            </div>
+        </section>
+
+
+        <!-- PAYMENTS -->
+
+        <section class="page" id="payments">
+            <h2>Payment Verification</h2>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th><th>Violation</th><th>Plate</th>
+                            <th>Amount</th><th>Method</th><th>Reference</th>
+                            <th>Status</th><th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="paymentsTable"></tbody>
+                </table>
+            </div>
+        </section>
+
+
+        <!-- OWNER DASHBOARD -->
+
+        <section class="page" id="ownerDashboard">
+            <h2>My Parking Account</h2>
+
+            <div class="grid">
+                <div class="card">
+                    <div class="card-title">Vehicle Number</div>
+                    <div class="metric" id="ownerPlate">-</div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">Unpaid Fines</div>
+                    <div class="metric" id="ownerUnpaid">0</div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">Paid Fines</div>
+                    <div class="metric" id="ownerPaid">0</div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">Pending Reviews</div>
+                    <div class="metric" id="ownerPending">0</div>
+                </div>
+            </div>
+        </section>
+
+
+        <!-- OWNER FINES -->
+
+        <section class="page" id="ownerFines">
+            <h2>My Fines</h2>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Zone</th><th>Amount</th><th>Status</th><th>Date</th><th>Action</th></tr>
+                    </thead>
+                    <tbody id="ownerFinesTable"></tbody>
+                </table>
+            </div>
+        </section>
+
+
+        <!-- OWNER PAYMENTS -->
+
+        <section class="page" id="ownerPayments">
+            <h2>My Payments</h2>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Violation</th><th>Amount</th><th>Method</th><th>Reference</th><th>Status</th></tr>
+                    </thead>
+                    <tbody id="ownerPaymentsTable"></tbody>
+                </table>
+            </div>
+        </section>
+
+
+        <!-- OWNER SNAPSHOTS -->
+
+        <section class="page" id="ownerSnapshots">
+            <h2>My Violation Evidence</h2>
+            <div id="ownerSnapshotsGrid" class="snapshot-grid"></div>
+        </section>
+
+
+        <!-- OWNER ALERTS -->
+
+        <section class="page" id="ownerAlerts">
+            <h2>My Alerts</h2>
+            <div id="ownerAlertsList"></div>
+        </section>
+
+    </main>
+</div>
+
+
+<script>
+"use strict";
+
+// =========================================================
+// CONFIGURATION
+// =========================================================
+
+const API = "http://127.0.0.1:8000/api";
+
+// Local camera address.
+// Change this if the ESP32-CAM receives a different IP.
+const CAMERA_STREAM_URL = "http://10.159.112.18:81/stream";
+
+let token = "";
+let role = "";
+let username = "";
+let loginMode = "admin";
+
+
+// =========================================================
+// API HELPER
+// =========================================================
+
+async function api(path, options = {}) {
+
+    const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {})
+    };
+
+    if (token) {
+        headers.Authorization = "Bearer " + token;
+    }
+
+    const response = await fetch(API + path, {
+        ...options,
+        headers
+    });
+
+    if (response.status === 401 && token) {
+        logout();
+        throw new Error("Session expired. Please log in again.");
+    }
+
+    const contentType = response.headers.get("content-type") || "";
+
+    let data = contentType.includes("application/json")
+        ? await response.json()
+        : await response.text();
+
+    if (!response.ok) {
+        const message = typeof data === "string"
+            ? data
+            : (data.detail || data.message || "Request failed");
+        throw new Error(message);
+    }
+
+    return data;
+}
+
+
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[char]);
+}
+
+
+function money(value) {
+    return "₹" + Number(value || 0).toLocaleString("en-IN");
+}
+
+
+function statusBadge(value) {
+    return `<span class="status ${escapeHTML(value)}">${escapeHTML(value)}</span>`;
+}
+
+
+function showError(message) {
+    alert(message);
+}
+
+
+// =========================================================
+// LOGIN
+// =========================================================
+
+function setLoginMode(mode) {
+
+    loginMode = mode;
+
+    document.getElementById("adminTab").classList.toggle(
+        "active", mode === "admin"
+    );
+
+    document.getElementById("ownerTab").classList.toggle(
+        "active", mode === "owner"
+    );
+
+    document.getElementById("registerBox").classList.toggle(
+        "hidden", mode !== "owner"
+    );
+}
+
+
+document.getElementById("loginForm").addEventListener("submit", async e => {
+
+    e.preventDefault();
+
+    const usernameInput = document.getElementById("loginUsername").value.trim();
+    const passwordInput = document.getElementById("loginPassword").value;
+
+    const endpoint = loginMode === "admin"
+        ? "/auth/admin-login"
+        : "/auth/owner-login";
+
+    try {
+
+        const result = await api(endpoint, {
+            method: "POST",
+            body: JSON.stringify({
+                username: usernameInput,
+                password: passwordInput
+            })
+        });
+
+        token = result.token;
+        role = result.role;
+        username = result.username;
+
+        document.getElementById("loginError").textContent = "";
+
+        openApplication();
+
+    } catch (error) {
+        document.getElementById("loginError").textContent = error.message;
+    }
+});
+
+
+document.getElementById("registerForm").addEventListener("submit", async e => {
+
+    e.preventDefault();
+
+    try {
+
+        await api("/auth/owner-register", {
+            method: "POST",
+            body: JSON.stringify({
+                plate: document.getElementById("regPlate").value,
+                mobile: document.getElementById("regMobile").value,
+                password: document.getElementById("regPassword").value
+            })
+        });
+
+        alert("Owner account created. You can now log in.");
+
+        document.getElementById("registerForm").reset();
+
+    } catch (error) {
+        showError(error.message);
+    }
+});
+
+
+// =========================================================
+// APPLICATION INITIALIZATION
+// =========================================================
+
+function openApplication() {
+
+    document.getElementById("loginScreen").style.display = "none";
+    document.getElementById("app").style.display = "block";
+
+    document.getElementById("userLabel").textContent =
+        "Signed in as " + username;
+
+    document.getElementById("roleBadge").textContent =
+        role.toUpperCase();
+
+    const admin = role === "admin";
+
+    document.getElementById("adminNav").classList.toggle("hidden", !admin);
+    document.getElementById("ownerNav").classList.toggle("hidden", admin);
+
+    document.getElementById("pageTitle").textContent =
+        admin ? "Admin Dashboard" : "Vehicle Owner Portal";
+
+    if (admin) {
+        showPage("dashboard", document.querySelector("#adminNav button"));
+        loadAdminDashboard();
+    } else {
+        showPage("ownerDashboard", document.querySelector("#ownerNav button"));
+        loadOwnerDashboard();
+    }
+}
+
+
+function logout() {
+
+    token = "";
+    role = "";
+    username = "";
+
+    stopCamera();
+
+    document.getElementById("app").style.display = "none";
+    document.getElementById("loginScreen").style.display = "flex";
+
+    document.getElementById("loginForm").reset();
+}
+
+
+function showPage(page, button) {
+
+    if (role === "owner" && !page.startsWith("owner")) {
+        return;
+    }
+
+    if (role === "admin" && page.startsWith("owner")) {
+        return;
+    }
+
+    document.querySelectorAll(".page").forEach(el => {
+        el.classList.remove("active");
+    });
+
+    document.getElementById(page).classList.add("active");
+
+    document.querySelectorAll(".nav-button").forEach(el => {
+        el.classList.remove("active");
+    });
+
+    if (button) button.classList.add("active");
+
+    const titles = {
+        dashboard: "Admin Dashboard",
+        surveillance: "Live Surveillance",
+        vehicles: "Vehicle Management",
+        zones: "Parking Zones",
+        gate: "Gate Events",
+        violations: "Violations",
+        fines: "Fine Management",
+        payments: "Payment Verification",
+        ownerDashboard: "My Dashboard",
+        ownerFines: "My Fines",
+        ownerPayments: "My Payments",
+        ownerSnapshots: "My Snapshots",
+        ownerAlerts: "My Alerts"
+    };
+
+    document.getElementById("pageTitle").textContent = titles[page] || page;
+
+    const loaders = {
+        dashboard: loadAdminDashboard,
+        surveillance: loadCameraStatus,
+        vehicles: loadVehicles,
+        zones: loadZones,
+        gate: loadGateEvents,
+        violations: loadViolations,
+        fines: loadFines,
+        payments: loadPayments,
+        ownerDashboard: loadOwnerDashboard,
+        ownerFines: loadOwnerFines,
+        ownerPayments: loadOwnerPayments,
+        ownerSnapshots: loadOwnerSnapshots,
+        ownerAlerts: loadOwnerAlerts
+    };
+
+    if (loaders[page]) loaders[page]();
+}
+
+
+// =========================================================
+// ADMIN DASHBOARD
+// =========================================================
+
+async function loadAdminDashboard() {
+
+    try {
+
+        const data = await api("/dashboard");
+
+        document.getElementById("mVehicles").textContent = data.vehicles;
+        document.getElementById("mViolations").textContent = data.violations;
+        document.getElementById("mPending").textContent = data.pending_violations;
+        document.getElementById("mUnpaid").textContent = data.unpaid_fines;
+        document.getElementById("mPayments").textContent = data.payments_to_verify;
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+// =========================================================
+// CAMERA SURVEILLANCE
+// =========================================================
+
+function startCamera() {
+
+    if (role !== "admin") return;
+
+    const stream = document.getElementById("cameraStream");
+    const placeholder = document.getElementById("cameraPlaceholder");
+
+    stream.onload = () => {
+        stream.classList.remove("hidden");
+        placeholder.classList.add("hidden");
+        document.getElementById("cameraStatus").textContent = "Camera stream connected";
+    };
+
+    stream.onerror = () => {
+        stream.classList.add("hidden");
+        placeholder.classList.remove("hidden");
+        placeholder.textContent =
+            "Unable to load camera stream. Check ESP32-CAM and Wi-Fi.";
+        document.getElementById("cameraStatus").textContent = "Stream unavailable";
+    };
+
+    stream.src = CAMERA_STREAM_URL + "?t=" + Date.now();
+
+    document.getElementById("cameraAddress").textContent =
+        "Camera URL: " + CAMERA_STREAM_URL;
+
+    document.getElementById("cameraStatus").textContent =
+        "Connecting...";
+}
+
+
+function stopCamera() {
+
+    const stream = document.getElementById("cameraStream");
+
+    stream.removeAttribute("src");
+    stream.classList.add("hidden");
+
+    document.getElementById("cameraPlaceholder").classList.remove("hidden");
+    document.getElementById("cameraPlaceholder").textContent =
+        "Camera stream stopped.";
+
+    document.getElementById("cameraStatus").textContent = "Stream stopped";
+}
+
+
+async function loadCameraStatus() {
+
+    try {
+
+        const result = await api("/admin/camera/status");
+
+        const status = document.getElementById("cameraStatus");
+
+        status.textContent = result.online
+            ? "Camera online"
+            : "Camera offline";
+
+        document.getElementById("cameraAddress").textContent =
+            "Camera URL: " + result.camera_url;
+
+        if (result.online) {
+            startCamera();
+        }
+
+    } catch (error) {
+
+        document.getElementById("cameraStatus").textContent =
+            "Camera status unavailable";
+
+        console.error(error);
+    }
+}
+
+
+async function captureSnapshot() {
+
+    try {
+
+        const response = await fetch(API + "/admin/camera/snapshot", {
+            headers: {
+                Authorization: "Bearer " + token
+            }
+        });
+
+        if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Snapshot failed");
+        }
+
+        const blob = await response.blob();
+        const imageURL = URL.createObjectURL(blob);
+
+        document.getElementById("latestSnapshot").innerHTML = `
+            <img class="snapshot" src="${imageURL}" alt="Latest camera snapshot">
+            <p class="muted">Captured: ${new Date().toLocaleString()}</p>
+        `;
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+// =========================================================
+// VEHICLES
+// =========================================================
+
+async function loadVehicles() {
+
+    try {
+
+        const rows = await api("/vehicles");
+
+        document.getElementById("vehiclesTable").innerHTML =
+            rows.map(v => `
+                <tr>
+                    <td>${escapeHTML(v.plate)}</td>
+                    <td>${escapeHTML(v.owner_name)}</td>
+                    <td>${escapeHTML(v.mobile)}</td>
+                    <td>${escapeHTML(v.vehicle_type)}</td>
+                    <td>${v.allowed ? "Allowed" : "Blocked"}</td>
+                    <td>
+                        <button class="secondary"
+                            onclick="toggleVehicle('${encodeURIComponent(v.plate)}',${!v.allowed})">
+                            ${v.allowed ? "Block" : "Allow"}
+                        </button>
+                        <button class="danger"
+                            onclick="deleteVehicle('${encodeURIComponent(v.plate)}')">
+                            Delete
+                        </button>
+                    </td>
+                </tr>
+            `).join("");
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+document.getElementById("vehicleForm").addEventListener("submit", async e => {
+
+    e.preventDefault();
+
+    try {
+
+        await api("/vehicles", {
+            method: "POST",
+            body: JSON.stringify({
+                plate: document.getElementById("vPlate").value,
+                owner_name: document.getElementById("vOwner").value,
+                mobile: document.getElementById("vMobile").value,
+                vehicle_type: document.getElementById("vType").value,
+                allowed: true
+            })
+        });
+
+        e.target.reset();
+        await loadVehicles();
+        await loadAdminDashboard();
+
+    } catch (error) {
+        showError(error.message);
+    }
+});
+
+
+async function toggleVehicle(encodedPlate, allowed) {
+
+    const plate = decodeURIComponent(encodedPlate);
+
+    try {
+
+        await api(
+            `/vehicles/${encodeURIComponent(plate)}/permissions?allowed=${allowed}`,
+            { method: "PATCH" }
+        );
+
+        await loadVehicles();
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+async function deleteVehicle(encodedPlate) {
+
+    if (!confirm("Delete this vehicle?")) return;
+
+    const plate = decodeURIComponent(encodedPlate);
+
+    try {
+
+        await api("/vehicles/" + encodeURIComponent(plate), {
+            method: "DELETE"
+        });
+
+        await loadVehicles();
+        await loadAdminDashboard();
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+// =========================================================
+// ZONES
+// =========================================================
+
+async function loadZones() {
+
+    try {
+
+        const rows = await api("/zones");
+
+        document.getElementById("zonesTable").innerHTML =
+            rows.map(z => `
+                <tr>
+                    <td>${z.id}</td>
+                    <td>${escapeHTML(z.name)}</td>
+                    <td>${escapeHTML(z.zone_type)}</td>
+                    <td>${escapeHTML(z.description)}</td>
+                    <td>
+                        <button class="danger"
+                            onclick='deleteZone(${JSON.stringify(String(z.id))})'>Delete</button>
+                    </td>
+                </tr>
+            `).join("");
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+document.getElementById("zoneForm").addEventListener("submit", async e => {
+
+    e.preventDefault();
+
+    try {
+
+        await api("/zones", {
+            method: "POST",
+            body: JSON.stringify({
+                name: document.getElementById("zoneName").value,
+                zone_type: document.getElementById("zoneType").value,
+                description: document.getElementById("zoneDescription").value
+            })
+        });
+
+        e.target.reset();
+        await loadZones();
+
+    } catch (error) {
+        showError(error.message);
+    }
+});
+
+
+async function deleteZone(id) {
+
+    if (!confirm("Delete this zone?")) return;
+
+    try {
+
+        await api("/zones/" + encodeURIComponent(id), { method: "DELETE" });
+        await loadZones();
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+// =========================================================
+// GATE EVENTS
+// =========================================================
+
+async function loadGateEvents() {
+
+    try {
+
+        const rows = await api("/gate/events");
+
+        document.getElementById("gateTable").innerHTML =
+            rows.map(g => `
+                <tr>
+                    <td>${g.id}</td>
+                    <td>${escapeHTML(g.plate)}</td>
+                    <td>${escapeHTML(g.event)}</td>
+                    <td>${statusBadge(g.result)}</td>
+                    <td>${escapeHTML(g.created_at)}</td>
+                </tr>
+            `).join("");
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+// =========================================================
+// VIOLATIONS
+// =========================================================
+
+async function loadViolations() {
+
+    try {
+
+        const rows = await api("/violations");
+
+        document.getElementById("violationsTable").innerHTML =
+            rows.map(v => `
+                <tr>
+                    <td>${v.id}</td>
+                    <td>${escapeHTML(v.plate)}</td>
+                    <td>${escapeHTML(v.zone)}</td>
+                    <td>${v.evidence_url
+                        ? `<a href="${escapeHTML(v.evidence_url)}" target="_blank" rel="noopener">Evidence</a>`
+                        : "Not available"}</td>
+                    <td>${money(v.amount)}</td>
+                    <td>${statusBadge(v.status)}</td>
+                    <td>
+                        ${["PENDING", "PENDING REVIEW"].includes(String(v.status || "").trim().toUpperCase()) ? `
+                            <button class="success" onclick='reviewViolation(${JSON.stringify(String(v.id))},true)'>Approve</button>
+                            <button class="danger" onclick='reviewViolation(${JSON.stringify(String(v.id))},false)'>Reject</button>
+                        ` : "-"}
+                    </td>
+                </tr>
+            `).join("");
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+document.getElementById("violationForm").addEventListener("submit", async e => {
+
+    e.preventDefault();
+
+    try {
+
+        await api("/violations", {
+            method: "POST",
+            body: JSON.stringify({
+                plate: document.getElementById("violationPlate").value,
+                zone: document.getElementById("violationZone").value,
+                evidence_url: document.getElementById("violationEvidence").value,
+                description: document.getElementById("violationDescription").value,
+                amount: Number(document.getElementById("violationAmount").value)
+            })
+        });
+
+        e.target.reset();
+        await loadViolations();
+        await loadAdminDashboard();
+
+    } catch (error) {
+        showError(error.message);
+    }
+});
+
+
+async function reviewViolation(id, approved) {
+
+    if (!confirm(approved ? "Approve this violation?" : "Reject this violation?")) {
+        return;
+    }
+
+    try {
+
+        const result = await api(`/violations/${encodeURIComponent(id)}/review`, {
+            method: "PATCH",
+            body: JSON.stringify({ approved })
+        });
+
+        alert(result.message || "Violation review completed.");
+        await loadViolations();
+        await loadFines();
+        await loadAdminDashboard();
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+// =========================================================
+// FINES
+// =========================================================
+
+async function loadFines() {
+
+    try {
+
+        const rows = await api("/fines");
+
+        document.getElementById("finesTable").innerHTML =
+            rows.map(f => `
+                <tr>
+                    <td>${f.id}</td>
+                    <td>${escapeHTML(f.plate)}</td>
+                    <td>${money(f.amount)}</td>
+                    <td>${statusBadge(f.status)}</td>
+                    <td>${escapeHTML(f.created_at)}</td>
+                </tr>
+            `).join("");
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+// =========================================================
+// PAYMENTS
+// =========================================================
+
+async function loadPayments() {
+
+    try {
+
+        const rows = await api("/payments");
+
+        document.getElementById("paymentsTable").innerHTML =
+            rows.map(p => `
+                <tr>
+                    <td>${p.id}</td>
+                    <td>${p.violation_id}</td>
+                    <td>${escapeHTML(p.plate)}</td>
+                    <td>${money(p.amount)}</td>
+                    <td>${escapeHTML(p.method)}</td>
+                    <td>${escapeHTML(p.reference)}</td>
+                    <td>${statusBadge(p.status)}</td>
+                    <td>
+                        ${["PENDING", "PENDING VERIFICATION"].includes(String(p.status || "").trim().toUpperCase())
+                            ? `<button class="success" onclick='verifyPayment(${JSON.stringify(String(p.id))})'>Verify</button>`
+                            : "Completed"}
+                    </td>
+                </tr>
+            `).join("");
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+async function verifyPayment(id) {
+
+    if (!confirm("Verify this payment?")) return;
+
+    try {
+
+        const result = await api(`/payments/${encodeURIComponent(id)}/verify`, {
+            method: "PATCH"
+        });
+
+        alert(result.message || "Payment verified.");
+        await loadPayments();
+        await loadAdminDashboard();
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+// =========================================================
+// OWNER PORTAL
+// =========================================================
+
+async function loadOwnerDashboard() {
+
+    try {
+
+        const data = await api("/owner/dashboard");
+
+        document.getElementById("ownerPlate").textContent = data.plate;
+        document.getElementById("ownerUnpaid").textContent = data.unpaid_fines;
+        document.getElementById("ownerPaid").textContent = data.paid_fines;
+        document.getElementById("ownerPending").textContent = data.pending_reviews;
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+async function loadOwnerFines() {
+
+    try {
+
+        const rows = await api("/owner/fines");
+
+        document.getElementById("ownerFinesTable").innerHTML =
+            rows.map(f => `
+                <tr>
+                    <td>${f.id}</td>
+                    <td>${escapeHTML(f.zone)}</td>
+                    <td>${money(f.amount)}</td>
+                    <td>${statusBadge(f.status)}</td>
+                    <td>${escapeHTML(f.created_at)}</td>
+                    <td>
+                        ${String(f.status || "").trim().toUpperCase() === "APPROVED"
+                            ? `<button onclick='submitOwnerPayment(${JSON.stringify(String(f.id))})'>Submit Payment</button>`
+                            : "-"}
+                    </td>
+                </tr>
+            `).join("");
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+async function submitOwnerPayment(id) {
+
+    const method = prompt("Payment method (UPI / Cash / Bank Transfer):");
+    if (!method) return;
+
+    const reference = prompt("Enter transaction/reference number:");
+    if (!reference) return;
+
+    try {
+
+        const result = await api(`/fines/${encodeURIComponent(id)}/payments`, {
+            method: "POST",
+            body: JSON.stringify({ method, reference })
+        });
+
+        alert(result.message || "Payment submitted for admin verification.");
+        await loadOwnerFines();
+        await loadOwnerPayments();
+        await loadOwnerDashboard();
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+async function loadOwnerPayments() {
+
+    try {
+
+        const rows = await api("/owner/payments");
+
+        document.getElementById("ownerPaymentsTable").innerHTML =
+            rows.map(p => `
+                <tr>
+                    <td>${p.id}</td>
+                    <td>${p.violation_id}</td>
+                    <td>${money(p.amount)}</td>
+                    <td>${escapeHTML(p.method)}</td>
+                    <td>${escapeHTML(p.reference)}</td>
+                    <td>${statusBadge(p.status)}</td>
+                </tr>
+            `).join("");
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+async function loadOwnerSnapshots() {
+
+    try {
+
+        const rows = await api("/owner/snapshots");
+
+        document.getElementById("ownerSnapshotsGrid").innerHTML =
+            rows.length
+            ? rows.map(s => `
+                <div class="card">
+                    ${s.evidence_url
+                        ? `<img class="snapshot" src="${escapeHTML(s.evidence_url)}" alt="Violation evidence">`
+                        : "<p>No image available</p>"}
+                    <p>Violation #${s.id}</p>
+                    <p>${escapeHTML(s.created_at)}</p>
+                    <p>${escapeHTML(s.description)}</p>
+                </div>
+            `).join("")
+            : "<p class='muted'>No snapshots available.</p>";
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+
+async function loadOwnerAlerts() {
+
+    try {
+
+        const rows = await api("/owner/alerts");
+
+        document.getElementById("ownerAlertsList").innerHTML =
+            rows.length
+            ? rows.map(a => `
+                <div class="card">
+                    <strong>${escapeHTML(a.message)}</strong>
+                    <p class="muted">${escapeHTML(a.created_at)}</p>
+                </div>
+            `).join("")
+            : "<p class='muted'>No alerts available.</p>";
+
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+</script>
+</body>
+</html>
