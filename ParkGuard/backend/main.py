@@ -4,6 +4,8 @@ Database access is provided by DATABASE_URL. Existing Supabase tables are preser
 """
 
 import os
+from dotenv import load_dotenv
+load_dotenv()
 import psycopg
 from psycopg.rows import dict_row
 import hashlib
@@ -26,7 +28,7 @@ from pydantic import BaseModel, Field
 BASE_DIR = Path(__file__).resolve().parent
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "https://parkguard-frontend.vercel.app").strip().rstrip("/")
-CAMERA_URL = os.getenv("PARKGUARD_CAMERA_URL", "http://10.159.112.18").rstrip("/")
+CAMERA_URL = os.getenv("PARKGUARD_CAMERA_URL", "http://10.78.177.18").rstrip("/")
 SECRET_KEY = os.getenv("PARKGUARD_SECRET_KEY", "CHANGE_THIS_TO_A_LONG_RANDOM_SECRET_BEFORE_DEPLOYMENT")
 ADMIN_USERNAME = os.getenv("PARKGUARD_ADMIN_USER", "admin")
 ADMIN_PASSWORD = os.getenv("PARKGUARD_ADMIN_PASSWORD", "ChangeMe123!")
