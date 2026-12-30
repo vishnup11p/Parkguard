@@ -249,7 +249,7 @@ def main():
             DATABASE_URL,
             row_factory=dict_row,
             connect_timeout=15,
-            prepare_threshold=0,
+            prepare_threshold=None,
         ) as pg_conn:
 
             for table in TABLES:

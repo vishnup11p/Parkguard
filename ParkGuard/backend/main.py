@@ -58,7 +58,7 @@ def db():
         DATABASE_URL,
         row_factory=dict_row,
         connect_timeout=10,
-        prepare_threshold=0,
+        prepare_threshold=None,
     )
 
 
