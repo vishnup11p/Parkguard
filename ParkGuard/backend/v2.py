@@ -1,11 +1,11 @@
-"""ParkGuard FastAPI backend compatible with the existing ParkGuard SQLite schema.
+"""ParkGuard FastAPI backend using Supabase PostgreSQL.
 
-The database path is anchored to this file. Existing tables and records are preserved.
-Startup does not create timestamped database copies or replace the database.
+Database access is provided by DATABASE_URL. Existing Supabase tables are preserved.
 """
 
 import os
-import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 import hashlib
 import hmac
 import secrets
@@ -24,7 +24,8 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "parkguard.db"
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "https://parkguard-frontend.vercel.app").strip().rstrip("/")
 CAMERA_URL = os.getenv("PARKGUARD_CAMERA_URL", "http://10.159.112.18").rstrip("/")
 SECRET_KEY = os.getenv("PARKGUARD_SECRET_KEY", "CHANGE_THIS_TO_A_LONG_RANDOM_SECRET_BEFORE_DEPLOYMENT")
 ADMIN_USERNAME = os.getenv("PARKGUARD_ADMIN_USER", "admin")
@@ -34,7 +35,7 @@ TOKEN_LIFETIME = 60 * 60 * 12
 app = FastAPI(title="ParkGuard API", version="3.1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:5500", "http://localhost:5500"],
+    allow_origins=["http://127.0.0.1:5500", "http://localhost:5500", FRONTEND_ORIGIN],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -50,118 +51,50 @@ def new_id() -> str:
 
 
 def db():
-    conn = sqlite3.connect(str(DB_PATH), timeout=15)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA busy_timeout = 15000")
-    return conn
-
-
-def table_columns(conn, table: str) -> set[str]:
-    return {row[1] for row in conn.execute(f'PRAGMA table_info("{table}")').fetchall()}
+    """Open a PostgreSQL connection using Supabase's DATABASE_URL."""
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is not configured")
+    return psycopg.connect(
+        DATABASE_URL,
+        row_factory=dict_row,
+        connect_timeout=10,
+        prepare_threshold=0,
+    )
 
 
 def initialize_database():
-    """Create missing tables for a fresh install; leave existing schema intact."""
+    """Prepare optional user columns and seed defaults without recreating tables."""
     with db() as conn:
-        conn.executescript("""
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE NOT NULL,
-            password_hash TEXT NOT NULL,
-            role TEXT NOT NULL,
-            vehicle_plate TEXT,
-            created_at TEXT NOT NULL,
-            salt TEXT,
-            plate TEXT,
-            mobile TEXT
-        );
-        CREATE TABLE IF NOT EXISTS vehicles (
-            plate TEXT PRIMARY KEY,
-            owner TEXT NOT NULL,
-            mobile TEXT DEFAULT '',
-            vehicle_type TEXT DEFAULT 'Car',
-            entrance_permission INTEGER DEFAULT 1,
-            parking_permission INTEGER DEFAULT 1,
-            created_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS zones (
-            id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            zone_type TEXT NOT NULL,
-            description TEXT DEFAULT '',
-            fine_amount REAL DEFAULT 500,
-            active INTEGER DEFAULT 1,
-            created_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS gate_events (
-            id TEXT PRIMARY KEY,
-            plate TEXT NOT NULL,
-            decision TEXT NOT NULL,
-            message TEXT DEFAULT '',
-            timestamp TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS violations (
-            id TEXT PRIMARY KEY,
-            plate TEXT NOT NULL,
-            zone_id TEXT,
-            violation_type TEXT NOT NULL,
-            confidence REAL DEFAULT 1,
-            evidence TEXT DEFAULT '',
-            fine_amount REAL NOT NULL,
-            status TEXT DEFAULT 'PENDING REVIEW',
-            payment_status TEXT DEFAULT 'UNPAID',
-            created_at TEXT NOT NULL,
-            reviewed_at TEXT
-        );
-        CREATE TABLE IF NOT EXISTS payments (
-            id TEXT PRIMARY KEY,
-            violation_id TEXT NOT NULL,
-            amount REAL NOT NULL,
-            payment_method TEXT DEFAULT 'MANUAL',
-            reference TEXT DEFAULT '',
-            status TEXT DEFAULT 'PENDING VERIFICATION',
-            created_at TEXT NOT NULL,
-            verified_at TEXT
-        );
-        CREATE TABLE IF NOT EXISTS alerts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            plate TEXT NOT NULL,
-            title TEXT NOT NULL DEFAULT 'ParkGuard Alert',
-            message TEXT NOT NULL,
-            evidence TEXT,
-            created_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS app_settings (
-            setting_key TEXT PRIMARY KEY,
-            setting_value TEXT NOT NULL,
-            updated_at TEXT NOT NULL
-        );
-        """)
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS salt TEXT")
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS plate TEXT")
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS mobile TEXT")
+        conn.execute(
+            "UPDATE users SET plate = vehicle_plate "
+            "WHERE (plate IS NULL OR plate = '') AND vehicle_plate IS NOT NULL"
+        )
 
-        # Add only missing optional authentication columns to older users tables.
-        cols = table_columns(conn, "users")
-        for col in ("salt", "plate", "mobile"):
-            if col not in cols:
-                conn.execute(f'ALTER TABLE users ADD COLUMN "{col}" TEXT')
-        cols = table_columns(conn, "users")
-        if "vehicle_plate" in cols and "plate" in cols:
-            conn.execute("UPDATE users SET plate = vehicle_plate WHERE (plate IS NULL OR plate = '') AND vehicle_plate IS NOT NULL")
-
-        # Seed the default admin only when it does not exist. Repair only a missing salt.
-        admin = conn.execute("SELECT * FROM users WHERE username = ? AND role = 'admin'", (ADMIN_USERNAME,)).fetchone()
+        admin = conn.execute(
+            "SELECT * FROM users WHERE username = %s AND role = 'admin'",
+            (ADMIN_USERNAME,),
+        ).fetchone()
         if admin is None:
             salt, digest = hash_password(ADMIN_PASSWORD)
             conn.execute(
-                "INSERT INTO users (username,password_hash,role,vehicle_plate,created_at,salt,plate,mobile) VALUES (?,?,?,?,?,?,?,?)",
+                "INSERT INTO users "
+                "(username,password_hash,role,vehicle_plate,created_at,salt,plate,mobile) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
                 (ADMIN_USERNAME, digest, "admin", None, now(), salt, None, None),
             )
-        elif "salt" in admin.keys() and not admin["salt"]:
+        elif not admin.get("salt"):
             salt, digest = hash_password(ADMIN_PASSWORD)
-            conn.execute("UPDATE users SET salt = ?, password_hash = ? WHERE id = ?", (salt, digest, admin["id"]))
+            conn.execute(
+                "UPDATE users SET salt = %s, password_hash = %s WHERE id = %s",
+                (salt, digest, admin["id"]),
+            )
 
         conn.execute(
-            "INSERT OR IGNORE INTO app_settings (setting_key,setting_value,updated_at) VALUES ('camera_url',?,?)",
+            "INSERT INTO app_settings (setting_key,setting_value,updated_at) "
+            "VALUES ('camera_url',%s,%s) ON CONFLICT (setting_key) DO NOTHING",
             (CAMERA_URL, now()),
         )
 
@@ -240,7 +173,7 @@ def set_camera_url(url: str):
         raise HTTPException(400, "Camera URL must start with http:// or https://")
     with db() as conn:
         conn.execute(
-            "INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES('camera_url',?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at",
+            "INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES('camera_url',%s,%s) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at",
             (clean, now()),
         )
     return clean
@@ -339,21 +272,21 @@ class CameraConfigRequest(BaseModel):
 
 @app.get("/")
 def root():
-    return {"project": "ParkGuard", "status": "running", "version": "3.1.0", "database": str(DB_PATH)}
+    return {"project": "ParkGuard", "status": "running", "version": "3.1.0", "database": "supabase-postgresql"}
 
 @app.get("/api/health")
 def health():
     try:
         with db() as conn:
             conn.execute("SELECT 1")
-        return {"status": "healthy", "database": "connected", "database_path": str(DB_PATH), "time": now()}
-    except sqlite3.Error as exc:
+        return {"status": "healthy", "database": "connected", "database": "supabase-postgresql", "time": now()}
+    except psycopg.Error as exc:
         raise HTTPException(503, f"Database unavailable: {exc}")
 
 @app.post("/api/auth/admin-login")
 def admin_login(data: LoginRequest):
     with db() as conn:
-        user = conn.execute("SELECT * FROM users WHERE username = ? AND role = 'admin'", (data.username.strip(),)).fetchone()
+        user = conn.execute("SELECT * FROM users WHERE username = %s AND role = 'admin'", (data.username.strip(),)).fetchone()
     if not user or not verify_password(data.password, user["salt"], user["password_hash"]):
         raise HTTPException(401, "Invalid admin credentials")
     return {"token": create_token(user), "role": "admin", "username": user["username"]}
@@ -379,7 +312,7 @@ def owner_register(data: OwnerRegisterRequest):
 
     with db() as conn:
         existing = conn.execute(
-            "SELECT id FROM users WHERE username = ? AND role = 'owner'",
+            "SELECT id FROM users WHERE username = %s AND role = 'owner'",
             (plate,),
         ).fetchone()
         if existing:
@@ -388,10 +321,10 @@ def owner_register(data: OwnerRegisterRequest):
         salt, digest = hash_password(data.password)
         try:
             conn.execute(
-                "INSERT INTO users(username,password_hash,role,vehicle_plate,created_at,salt,plate,mobile) VALUES(?,?,?,?,?,?,?,?)",
+                "INSERT INTO users(username,password_hash,role,vehicle_plate,created_at,salt,plate,mobile) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
                 (plate, digest, "owner", plate, now(), salt, plate, mobile),
             )
-        except sqlite3.IntegrityError as exc:
+        except psycopg.IntegrityError as exc:
             raise HTTPException(409, "An account already exists for this username or vehicle.") from exc
 
     return {"message": "Owner account created successfully", "username": plate, "plate": plate}
@@ -399,7 +332,7 @@ def owner_register(data: OwnerRegisterRequest):
 @app.post("/api/auth/owner-login")
 def owner_login(data: LoginRequest):
     with db() as conn:
-        user = conn.execute("SELECT * FROM users WHERE username = ? AND role = 'owner'", (data.username.strip().upper(),)).fetchone()
+        user = conn.execute("SELECT * FROM users WHERE username = %s AND role = 'owner'", (data.username.strip().upper(),)).fetchone()
     if not user or not verify_password(data.password, user["salt"], user["password_hash"]):
         raise HTTPException(401, "Invalid owner credentials")
     return {"token": create_token(user), "role": "owner", "username": user["username"], "plate": user["plate"] or user["vehicle_plate"]}
@@ -434,15 +367,15 @@ def add_vehicle(data: VehicleRequest, user=Depends(admin_only)):
     mobile = normalize_mobile(data.mobile)
     with db() as conn:
         try:
-            conn.execute("INSERT INTO vehicles(plate,owner,mobile,vehicle_type,entrance_permission,parking_permission,created_at) VALUES(?,?,?,?,?,?,?)", (plate, data.owner_name.strip(), mobile, data.vehicle_type, int(data.allowed), int(data.allowed), now()))
-        except sqlite3.IntegrityError:
+            conn.execute("INSERT INTO vehicles(plate,owner,mobile,vehicle_type,entrance_permission,parking_permission,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s)", (plate, data.owner_name.strip(), mobile, data.vehicle_type, int(data.allowed), int(data.allowed), now()))
+        except psycopg.IntegrityError:
             raise HTTPException(400, "Vehicle already registered")
     return {"message": "Vehicle registered", "plate": plate}
 
 @app.delete("/api/vehicles/{plate}")
 def delete_vehicle(plate: str, user=Depends(admin_only)):
     with db() as conn:
-        cur = conn.execute("DELETE FROM vehicles WHERE plate = ?", (plate.upper(),))
+        cur = conn.execute("DELETE FROM vehicles WHERE plate = %s", (plate.upper(),))
     if not cur.rowcount:
         raise HTTPException(404, "Vehicle not found")
     return {"message": "Vehicle deleted"}
@@ -450,7 +383,7 @@ def delete_vehicle(plate: str, user=Depends(admin_only)):
 @app.patch("/api/vehicles/{plate}/permissions")
 def vehicle_permissions(plate: str, allowed: bool = Query(...), user=Depends(admin_only)):
     with db() as conn:
-        cur = conn.execute("UPDATE vehicles SET entrance_permission=?, parking_permission=? WHERE plate=?", (int(allowed), int(allowed), plate.upper()))
+        cur = conn.execute("UPDATE vehicles SET entrance_permission=%s, parking_permission=%s WHERE plate=%s", (int(allowed), int(allowed), plate.upper()))
     if not cur.rowcount:
         raise HTTPException(404, "Vehicle not found")
     return {"message": "Vehicle permissions updated"}
@@ -465,13 +398,13 @@ def list_zones(user=Depends(admin_only)):
 def add_zone(data: ZoneRequest, user=Depends(admin_only)):
     zid = new_id()
     with db() as conn:
-        conn.execute("INSERT INTO zones(id,name,zone_type,description,fine_amount,active,created_at) VALUES(?,?,?,?,?,?,?)", (zid, data.name, data.zone_type, data.description, data.fine_amount, 1, now()))
+        conn.execute("INSERT INTO zones(id,name,zone_type,description,fine_amount,active,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s)", (zid, data.name, data.zone_type, data.description, data.fine_amount, 1, now()))
     return {"id": zid, "message": "Zone added"}
 
 @app.delete("/api/zones/{zone_id}")
 def delete_zone(zone_id: str, user=Depends(admin_only)):
     with db() as conn:
-        cur = conn.execute("DELETE FROM zones WHERE id=?", (zone_id,))
+        cur = conn.execute("DELETE FROM zones WHERE id=%s", (zone_id,))
     if not cur.rowcount:
         raise HTTPException(404, "Zone not found")
     return {"message": "Zone deleted"}
@@ -491,7 +424,7 @@ def gate_check(data: dict):
     authorized = bool(vehicle and vehicle["entrance_permission"] and vehicle["parking_permission"])
     decision = "AUTHORIZED" if authorized else "DENIED"
     with db() as conn:
-        conn.execute("INSERT INTO gate_events(id,plate,decision,message,timestamp) VALUES(?,?,?,?,?)", (new_id(), plate, decision, "Access granted" if authorized else "Access denied", now()))
+        conn.execute("INSERT INTO gate_events(id,plate,decision,message,timestamp) VALUES(%s,%s,%s,%s,%s)", (new_id(), plate, decision, "Access granted" if authorized else "Access denied", now()))
     return {"plate": plate, "authorized": authorized, "gate": "OPEN" if authorized else "CLOSED", "decision": decision}
 
 @app.get("/api/violations")
@@ -510,22 +443,22 @@ def create_violation(data: ViolationRequest, user=Depends(admin_only)):
     vid = new_id()
     zone_id = data.zone.strip() or None
     with db() as conn:
-        conn.execute("INSERT INTO violations(id,plate,zone_id,violation_type,confidence,evidence,fine_amount,status,payment_status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)", (vid, plate, zone_id, data.description, 1.0, data.evidence_url, data.amount, "PENDING REVIEW", "UNPAID", now()))
-        conn.execute("INSERT INTO alerts(plate,title,message,evidence,created_at) VALUES(?,?,?,?,?)", (plate, "New parking violation", "A parking violation is awaiting admin review.", data.evidence_url, now()))
+        conn.execute("INSERT INTO violations(id,plate,zone_id,violation_type,confidence,evidence,fine_amount,status,payment_status,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)", (vid, plate, zone_id, data.description, 1.0, data.evidence_url, data.amount, "PENDING REVIEW", "UNPAID", now()))
+        conn.execute("INSERT INTO alerts(plate,title,message,evidence,created_at) VALUES(%s,%s,%s,%s,%s)", (plate, "New parking violation", "A parking violation is awaiting admin review.", data.evidence_url, now()))
     return {"id": vid, "message": "Violation created for admin review"}
 
 @app.patch("/api/violations/{violation_id}/review")
 def review_violation(violation_id: str, data: ReviewRequest, user=Depends(admin_only)):
     new_status = "APPROVED" if data.approved else "REJECTED"
     with db() as conn:
-        violation = conn.execute("SELECT * FROM violations WHERE id=?", (violation_id,)).fetchone()
+        violation = conn.execute("SELECT * FROM violations WHERE id=%s", (violation_id,)).fetchone()
         if not violation:
             raise HTTPException(404, "Violation not found")
         if violation["status"] not in ("PENDING REVIEW", "PENDING"):
             raise HTTPException(400, "Violation already reviewed")
-        conn.execute("UPDATE violations SET status=?, reviewed_at=? WHERE id=?", (new_status, now(), violation_id))
+        conn.execute("UPDATE violations SET status=%s, reviewed_at=%s WHERE id=%s", (new_status, now(), violation_id))
         msg = f"Your parking fine of Rs. {violation['fine_amount']} was approved." if data.approved else "Your parking violation was rejected."
-        conn.execute("INSERT INTO alerts(plate,title,message,evidence,created_at) VALUES(?,?,?,?,?)", (violation["plate"], "Violation review update", msg, violation["evidence"], now()))
+        conn.execute("INSERT INTO alerts(plate,title,message,evidence,created_at) VALUES(%s,%s,%s,%s,%s)", (violation["plate"], "Violation review update", msg, violation["evidence"], now()))
     return {"message": "Violation reviewed", "status": new_status}
 
 @app.get("/api/fines")
@@ -543,64 +476,64 @@ def list_payments(user=Depends(admin_only)):
 @app.post("/api/fines/{violation_id}/payments")
 def submit_payment(violation_id: str, data: PaymentRequest, user=Depends(owner_only)):
     with db() as conn:
-        violation = conn.execute("SELECT * FROM violations WHERE id=?", (violation_id,)).fetchone()
+        violation = conn.execute("SELECT * FROM violations WHERE id=%s", (violation_id,)).fetchone()
         if not violation or violation["plate"] != user.get("plate"):
             raise HTTPException(404, "Fine not found")
         if violation["status"] != "APPROVED" or violation["payment_status"] == "PAID":
             raise HTTPException(400, "Fine is not payable")
-        existing = conn.execute("SELECT id FROM payments WHERE violation_id=? AND status IN ('PENDING','PENDING VERIFICATION')", (violation_id,)).fetchone()
+        existing = conn.execute("SELECT id FROM payments WHERE violation_id=%s AND status IN ('PENDING','PENDING VERIFICATION')", (violation_id,)).fetchone()
         if existing:
             raise HTTPException(400, "Payment is already submitted")
-        conn.execute("INSERT INTO payments(id,violation_id,amount,payment_method,reference,status,created_at) VALUES(?,?,?,?,?,?,?)", (new_id(), violation_id, violation["fine_amount"], data.method, data.reference, "PENDING VERIFICATION", now()))
-        conn.execute("INSERT INTO alerts(plate,title,message,evidence,created_at) VALUES(?,?,?,?,?)", (user.get("plate"), "Payment submitted", "Your payment details have been submitted for admin verification.", None, now()))
+        conn.execute("INSERT INTO payments(id,violation_id,amount,payment_method,reference,status,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s)", (new_id(), violation_id, violation["fine_amount"], data.method, data.reference, "PENDING VERIFICATION", now()))
+        conn.execute("INSERT INTO alerts(plate,title,message,evidence,created_at) VALUES(%s,%s,%s,%s,%s)", (user.get("plate"), "Payment submitted", "Your payment details have been submitted for admin verification.", None, now()))
     return {"message": "Payment submitted for verification"}
 
 @app.patch("/api/payments/{payment_id}/verify")
 def verify_payment(payment_id: str, user=Depends(admin_only)):
     with db() as conn:
-        payment = conn.execute("SELECT * FROM payments WHERE id=?", (payment_id,)).fetchone()
+        payment = conn.execute("SELECT * FROM payments WHERE id=%s", (payment_id,)).fetchone()
         if not payment:
             raise HTTPException(404, "Payment not found")
         if payment["status"] not in ("PENDING", "PENDING VERIFICATION"):
             raise HTTPException(400, "Payment already processed")
-        conn.execute("UPDATE payments SET status='VERIFIED', verified_at=? WHERE id=?", (now(), payment_id))
-        conn.execute("UPDATE violations SET payment_status='PAID', status='PAID' WHERE id=?", (payment["violation_id"],))
-        violation = conn.execute("SELECT plate FROM violations WHERE id=?", (payment["violation_id"],)).fetchone()
+        conn.execute("UPDATE payments SET status='VERIFIED', verified_at=%s WHERE id=%s", (now(), payment_id))
+        conn.execute("UPDATE violations SET payment_status='PAID', status='PAID' WHERE id=%s", (payment["violation_id"],))
+        violation = conn.execute("SELECT plate FROM violations WHERE id=%s", (payment["violation_id"],)).fetchone()
         if violation:
-            conn.execute("INSERT INTO alerts(plate,title,message,evidence,created_at) VALUES(?,?,?,?,?)", (violation["plate"], "Payment verified", "Your payment has been verified. Your fine is marked as paid.", None, now()))
+            conn.execute("INSERT INTO alerts(plate,title,message,evidence,created_at) VALUES(%s,%s,%s,%s,%s)", (violation["plate"], "Payment verified", "Your payment has been verified. Your fine is marked as paid.", None, now()))
     return {"message": "Payment verified successfully"}
 
 @app.get("/api/owner/dashboard")
 def owner_dashboard(user=Depends(owner_only)):
     plate = user.get("plate")
     with db() as conn:
-        unpaid = conn.execute("SELECT COUNT(*) total FROM violations WHERE plate=? AND status='APPROVED' AND payment_status!='PAID'", (plate,)).fetchone()["total"]
-        paid = conn.execute("SELECT COUNT(*) total FROM violations WHERE plate=? AND payment_status='PAID'", (plate,)).fetchone()["total"]
-        pending = conn.execute("SELECT COUNT(*) total FROM violations WHERE plate=? AND status IN ('PENDING','PENDING REVIEW')", (plate,)).fetchone()["total"]
+        unpaid = conn.execute("SELECT COUNT(*) total FROM violations WHERE plate=%s AND status='APPROVED' AND payment_status!='PAID'", (plate,)).fetchone()["total"]
+        paid = conn.execute("SELECT COUNT(*) total FROM violations WHERE plate=%s AND payment_status='PAID'", (plate,)).fetchone()["total"]
+        pending = conn.execute("SELECT COUNT(*) total FROM violations WHERE plate=%s AND status IN ('PENDING','PENDING REVIEW')", (plate,)).fetchone()["total"]
     return {"plate": plate, "unpaid_fines": unpaid, "paid_fines": paid, "pending_reviews": pending}
 
 @app.get("/api/owner/fines")
 def owner_fines(user=Depends(owner_only)):
     with db() as conn:
-        rows = conn.execute("SELECT * FROM violations WHERE plate=? ORDER BY created_at DESC", (user.get("plate"),)).fetchall()
+        rows = conn.execute("SELECT * FROM violations WHERE plate=%s ORDER BY created_at DESC", (user.get("plate"),)).fetchall()
     return [violation_dict(r) for r in rows]
 
 @app.get("/api/owner/payments")
 def owner_payments(user=Depends(owner_only)):
     with db() as conn:
-        rows = conn.execute("SELECT p.*,v.plate FROM payments p LEFT JOIN violations v ON v.id=p.violation_id WHERE v.plate=? ORDER BY p.created_at DESC", (user.get("plate"),)).fetchall()
+        rows = conn.execute("SELECT p.*,v.plate FROM payments p LEFT JOIN violations v ON v.id=p.violation_id WHERE v.plate=%s ORDER BY p.created_at DESC", (user.get("plate"),)).fetchall()
     return [{**dict(r), "method": r["payment_method"]} for r in rows]
 
 @app.get("/api/owner/alerts")
 def owner_alerts(user=Depends(owner_only)):
     with db() as conn:
-        rows = conn.execute("SELECT * FROM alerts WHERE plate=? ORDER BY created_at DESC", (user.get("plate"),)).fetchall()
+        rows = conn.execute("SELECT * FROM alerts WHERE plate=%s ORDER BY created_at DESC", (user.get("plate"),)).fetchall()
     return [dict(r) for r in rows]
 
 @app.get("/api/owner/snapshots")
 def owner_snapshots(user=Depends(owner_only)):
     with db() as conn:
-        rows = conn.execute("SELECT id,plate,evidence,created_at FROM violations WHERE plate=? AND evidence IS NOT NULL AND evidence!='' ORDER BY created_at DESC", (user.get("plate"),)).fetchall()
+        rows = conn.execute("SELECT id,plate,evidence,created_at FROM violations WHERE plate=%s AND evidence IS NOT NULL AND evidence!='' ORDER BY created_at DESC", (user.get("plate"),)).fetchall()
     return [{**dict(r), "evidence_url": r["evidence"]} for r in rows]
 
 @app.get("/api/admin/camera/status")

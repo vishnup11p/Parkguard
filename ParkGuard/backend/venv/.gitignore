@@ -1,26 +1,30 @@
+
 # Python
 __pycache__/
 *.py[cod]
 venv/
 .venv/
+.pytest_cache/
 
-# Environment variables and secrets
+# Secrets
 .env
 .env.*
 !.env.example
 
-# Local database and snapshots
+# SQLite databases and backups
 *.db
+*.sqlite
 *.sqlite3
-backend/evidence/
 
-# Local IDE files
+# Node
+node_modules/
+dist/
+
+# IDE and operating system
 .vscode/
 .idea/
-
-# Vercel
-.vercel/
-
-# Operating system
 .DS_Store
 Thumbs.db
+
+# Logs
+*.log
