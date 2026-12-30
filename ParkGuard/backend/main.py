@@ -35,11 +35,16 @@ TOKEN_LIFETIME = 60 * 60 * 12
 app = FastAPI(title="ParkGuard API", version="3.2.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:5500", "http://localhost:5500"],
+    allow_origins=[
+        "https://parkguard-frontend.vercel.app",
+        "http://127.0.0.1:5500",
+        "http://localhost:5500"
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 
 def now() -> str:
